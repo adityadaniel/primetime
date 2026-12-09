@@ -752,6 +752,7 @@ describe('misc surfaces (coverage)', () => {
     const res = submitAnswer(game, a.player.id, 1);
     expect(res.ok).toBe(false);
     expect(res.error).toBe('Already answered');
+    expect(res.reason).toBe('already-answered');
   });
 
   it('submitAnswer auto-locks when all connected players have answered', () => {

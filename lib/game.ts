@@ -451,7 +451,7 @@ export function submitAnswer(
 ): {
   ok: boolean;
   error?: string;
-  reason?: 'paused' | 'expired';
+  reason?: 'paused' | 'expired' | 'already-answered';
   awarded?: number;
   correct?: boolean;
 } {
@@ -467,7 +467,7 @@ export function submitAnswer(
   }
   const records = game.answers.get(game.questionIndex) ?? [];
   if (records.find((r) => r.playerId === playerId)) {
-    return { ok: false, error: 'Already answered' };
+    return { ok: false, reason: 'already-answered', error: 'Already answered' };
   }
   const player = game.players.get(playerId);
   if (!player) return { ok: false, error: 'Player not in game' };

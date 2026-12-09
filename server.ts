@@ -861,7 +861,7 @@ void app.prepare().then(() => {
       const rawCb = ack as (res: {
         ok: boolean;
         error?: string;
-        reason?: 'paused' | 'expired' | 'invalid-pin' | 'invalid-answer';
+        reason?: 'paused' | 'expired' | 'already-answered' | 'invalid-pin' | 'invalid-answer';
       }) => void;
       const cb: typeof rawCb = (res) => {
         recordAnswerAck(nowMs() - handlerStart, res.ok ? undefined : (res.reason ?? 'error'));
@@ -889,6 +889,16 @@ void app.prepare().then(() => {
       if (!r.ok) {
         cb({ ok: false, error: r.error, reason: r.reason });
         if (r.reason === 'expired') broadcast(pin, 'phase');
+        if (r.reason === 'already-answered') {
+          // A retry after a lost ack: the earlier tap did land. Re-send this
+          // player's personal so the client settles on the answer the server
+          // actually holds, without waiting for the next room broadcast.
+          const personal = personalState(game, playerId);
+          if (personal) {
+            socket.emit('personal', personal);
+            recordTargetedPersonal();
+          }
+        }
         return;
       }
       cb({ ok: true });
