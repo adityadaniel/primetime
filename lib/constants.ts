@@ -6,4 +6,4 @@
 // provider selection.
 
 /** Max concurrent players per live quiz room. */
-export const PLAYER_CAP = 150;
+export const PLAYER_CAP = 300;

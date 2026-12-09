@@ -119,9 +119,14 @@ test.describe('quiz + game lifecycle', () => {
 
   test('rejects the player past PLAYER_CAP', async () => {
     const host = await connectSocket();
-    const players = await Promise.all(
-      Array.from({ length: E2E_PLAYER_CAP }, () => connectSocket()),
-    );
+    // Connect in batches: opening all PLAYER_CAP (300) sockets in one tick
+    // overflows macOS's default listen backlog (somaxconn = 128) and the
+    // server resets some connections, which flakes the test locally.
+    const players: Awaited<ReturnType<typeof connectSocket>>[] = [];
+    for (let start = 0; start < E2E_PLAYER_CAP; start += 50) {
+      const batch = Math.min(50, E2E_PLAYER_CAP - start);
+      players.push(...(await Promise.all(Array.from({ length: batch }, () => connectSocket()))));
+    }
     const overflow = await connectSocket();
 
     try {
