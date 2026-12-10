@@ -11,6 +11,12 @@ Linked to Linear on 2026-07-05. **Linear issue status is authoritative** for
 Todo / In Progress / Done. This README is an execution index only; do not mirror
 workflow status here.
 
+The 2026-07-27 follow-up audit at commit `ed6f26b` added plans 011–020.
+Those plans are not yet linked to Linear, so their status is tracked in the
+local table below until issues are created. The follow-up covered current
+correctness/security, dependency drift, CI, Word Cloud verification, and
+source-of-truth documentation. It did not repeat resolved plans 001–010.
+
 Each executor: open the exact plan file linked below, run its drift check before
 editing, read the plan fully, honor its STOP conditions, run every verification
 command, and update the linked Linear issue status when done. If blocked, record
@@ -31,6 +37,37 @@ comment.
 | 008 | [MID-433](https://linear.app/midnight-labs/issue/MID-433/improve-008-extract-shared-socketio-listener-hook) | [008-extract-use-socket-listener.md](008-extract-use-socket-listener.md) | Extract `useSocketListener` from the player pages | P3 | M | — |
 | 009 | [MID-434](https://linear.app/midnight-labs/issue/MID-434/improve-009-add-pre-commit-lint-and-typecheck-hook) | [009-add-precommit-hooks.md](009-add-precommit-hooks.md) | Add a pre-commit hook (lint + typecheck) | P3 | S | — |
 | 010 | [MID-435](https://linear.app/midnight-labs/issue/MID-435/improve-010-spike-define-tier-caps-and-pro-watermark-gating) | [010-tier-gating-spike.md](010-tier-gating-spike.md) | SPIKE: design tier caps + Pro watermark gating (MID-75) | P3 | M (design) | — |
+
+## Follow-up execution order & status
+
+| Plan | File | Title | Priority | Effort | Depends on | Status |
+|------|------|-------|----------|--------|------------|--------|
+| 011 | [011-authenticate-quiz-host-sockets.md](011-authenticate-quiz-host-sockets.md) | Require authenticated ownership for quiz host sockets | P1 | M | — | TODO |
+| 012 | [012-use-canonical-password-reset-origin.md](012-use-canonical-password-reset-origin.md) | Build reset links from a trusted canonical origin | P1 | S | — | TODO |
+| 013 | [013-clear-current-runtime-advisories.md](013-clear-current-runtime-advisories.md) | Clear current production dependency advisories | P1 | S–M | — | TODO |
+| 014 | [014-owner-gate-quiz-csv-exports.md](014-owner-gate-quiz-csv-exports.md) | Route quiz CSV exports through owner-gated handlers | P1 | M | 011 | TODO |
+| 015 | [015-rate-limit-password-reset-requests.md](015-rate-limit-password-reset-requests.md) | Rate-limit password-reset requests | P2 | S | 012 (soft) | TODO |
+| 016 | [016-consume-reset-token-atomically.md](016-consume-reset-token-atomically.md) | Consume reset tokens atomically | P1 | M | — | TODO |
+| 017 | [017-add-wordcloud-verification.md](017-add-wordcloud-verification.md) | Add measured Word Cloud coverage and lifecycle E2E | P2 | M | — | TODO |
+| 018 | [018-persist-wordcloud-before-broadcast.md](018-persist-wordcloud-before-broadcast.md) | Persist Word Cloud host mutations before broadcast | P2 | M | 017 (soft) | TODO |
+| 019 | [019-run-production-build-in-ci.md](019-run-production-build-in-ci.md) | Run the production build in PR and main CI | P2 | S | 013 (soft) | TODO |
+| 020 | [020-reconcile-product-prds.md](020-reconcile-product-prds.md) | Reconcile root and Word Cloud PRDs | P3 | M | — | TODO |
+
+Status values: TODO | IN PROGRESS | DONE | BLOCKED (include a one-line reason) |
+REJECTED (include a one-line rationale).
+
+### Follow-up dependency notes
+
+- 014 hard-depends on 011 because export authorization requires a non-null,
+  authenticated quiz owner.
+- 015 should follow 012 to avoid conflicting edits in the reset-request route,
+  but its rate-limit behavior is logically independent.
+- 018 should follow 017 so durability changes land against measured unit and
+  browser coverage.
+- 019 should follow or rebase over 013 because both touch CI workflow files.
+- Finding 7 from the follow-up audit (malformed URI decoding in raw quiz CSV
+  interception) is intentionally included in 014: removing that interception is
+  the root-cause fix, so a separate plan would duplicate the same boundary.
 
 ## Recommended sequencing
 
