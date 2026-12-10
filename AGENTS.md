@@ -6,14 +6,15 @@ PRIMETIME is a real-time live quiz / word-cloud platform with a vintage broadcas
 
 Read in this order:
 
-1. `PRD.md` — product requirements and route semantics.
-2. `docs/wordcloud-prd.md` — Word Cloud product scope; `docs/q-and-a-prd.md` — Q&A; `docs/wonderwall-prd.md` — WonderWall (LinkedIn iframe wall).
-3. `DESIGN.md` — visual identity, palette, type, motion rules; preserve the PRIMETIME broadcast identity.
-4. `DECISIONS.md` — durable architecture/product decisions; append, do not rewrite history.
-5. `README.md` — setup, env vars, deployment, and current feature surface.
-6. `docs/` — focused notes, reviews, and postmortems.
+1. `ORCHESTRATION.md` — agent/model routing, handoff format, and verification gates for Hermes/Codex/Claude lanes.
+2. `PRD.md` — product requirements and route semantics.
+3. `docs/wordcloud-prd.md` — Word Cloud product scope; `docs/q-and-a-prd.md` — Q&A; `docs/wonderwall-prd.md` — WonderWall (LinkedIn iframe wall).
+4. `DESIGN.md` — visual identity, palette, type, motion rules; preserve the PRIMETIME broadcast identity.
+5. `DECISIONS.md` — durable architecture/product decisions; append, do not rewrite history.
+6. `README.md` — setup, env vars, deployment, and current feature surface.
+7. `docs/` — focused notes, reviews, and postmortems.
 
-`CLAUDE.md` points back here. Treat older brief-style content as historical context when it conflicts with the files above.
+`CLAUDE.md` points back here. Treat older brief-style content as historical context when it conflicts with the files above. For product, route, safety, and verification rules, this file stays authoritative; for model/agent routing, defer to `ORCHESTRATION.md`.
 
 ## Stack
 
