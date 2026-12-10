@@ -6,7 +6,7 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     services:
@@ -79,7 +79,7 @@ jobs:
   # itself (reuseExistingServer is false when CI=true) against a dedicated
   # primetime_e2e database created by `npm run db:e2e:reset`.
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     services:
