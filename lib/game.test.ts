@@ -303,11 +303,16 @@ describe('joinPlayer lifecycle', () => {
 
   it('defaults to the OSS code-level cap when none is injected', () => {
     const game = setupGame();
+    // Vowel-free nicknames: `P${i}` hits the profanity filter's leetspeak
+    // matching once the cap passes 155 (P155 reads as "piss").
+    const C = 'bcdfgjkmqvwxz';
+    const nick = (i: number) =>
+      `Kq${C[i % 13]}${C[Math.floor(i / 13) % 13]}${C[Math.floor(i / 169) % 13]}`;
     for (let i = 0; i < PLAYER_CAP; i++) {
-      const r = joinPlayer(game.pin, `s${i}`, `P${i}`);
+      const r = joinPlayer(game.pin, `s${i}`, nick(i));
       expect(r.ok).toBe(true);
     }
-    const overflow = joinPlayer(game.pin, `s${PLAYER_CAP}`, `P${PLAYER_CAP}`);
+    const overflow = joinPlayer(game.pin, `s${PLAYER_CAP}`, nick(PLAYER_CAP));
     expect(overflow.ok).toBe(false);
     if (overflow.ok) return;
     expect(overflow.code).toBe('full');
@@ -752,6 +757,7 @@ describe('misc surfaces (coverage)', () => {
     const res = submitAnswer(game, a.player.id, 1);
     expect(res.ok).toBe(false);
     expect(res.error).toBe('Already answered');
+    expect(res.reason).toBe('already-answered');
   });
 
   it('submitAnswer auto-locks when all connected players have answered', () => {

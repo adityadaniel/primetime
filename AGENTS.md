@@ -120,6 +120,22 @@ Restart `npm run dev` after changing client-exposed env vars.
 10. Preserve the known-good state with a branch instead of destructive git resets.
 11. Keep PRs focused: one bug/feature/doc finding per branch unless the user asks otherwise.
 
+## Working in worktrees (git-cow)
+
+Do branch work in its own worktree created with `git-cow`, not in the main checkout. The main checkout often holds the user's uncommitted work.
+
+```bash
+git fetch origin
+git cow add -b fix/<slug>          # → ~/.worktrees/primetime/<slug>, branched from the current HEAD
+cd ~/.worktrees/primetime/<slug>
+ln -s <main-checkout>/.env .env    # .env is not cloned; it is gitignored, never commit it
+```
+
+- `git cow add` makes a copy-on-write clone, so gitignored build dirs (`node_modules`, `.next`) arrive warm as independent copies. Skip `npm install` unless `package.json` changed.
+- Only one dev server can hold `:4321`. Stop any server running from another checkout before `npm run dev` in the worktree.
+- Lint, tests, the build and the smoke/stress scripts all run inside the worktree; report results from there.
+- `git cow list` shows worktrees. After merge, run `git cow remove <path>`, or `git cow cleanup` to remove every merged or squash-merged one. Never remove the main checkout.
+
 ## Verification expectation
 
 Before handing off, run the narrowest meaningful checks for your change and report exact results. For production-affecting code, the default gate is:

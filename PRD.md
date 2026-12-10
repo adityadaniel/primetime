@@ -12,7 +12,7 @@ Traditional knowledge checks (polls, quizzes, tests) are passive and disengaging
 
 ### 1.3 Goals
 - Hosts can create a quiz in under 5 minutes
-- Support up to 150 concurrent players per game
+- Support up to 300 concurrent players per game
 - Seamless real-time experience across mobile and desktop
 - Near-zero barrier to play (no app download, no login)
 

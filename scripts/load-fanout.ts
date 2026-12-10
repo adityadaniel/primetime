@@ -19,7 +19,16 @@
 //   PLAYERS=120 npx tsx scripts/load-fanout.ts
 
 import { io } from 'socket.io-client';
+import { isClean } from '../lib/profanity';
 import type { Quiz } from '../lib/types';
+
+// Numbered bot names can trip the nickname filter's leetspeak matching
+// (e.g. "175" reads as letters), which matters once PLAYER_CAP reaches 300.
+// Fall back to a digit-free spelling for any name the filter rejects.
+function botName(prefix: string, n: number): string {
+  const name = `${prefix}${String(n).padStart(3, '0')}`;
+  return isClean(name) ? name : name.replace(/\d/g, (d) => 'bcdfgjkmqv'[Number(d)]);
+}
 
 const URL = process.env.LOAD_URL ?? 'http://localhost:4321';
 const PLAYERS = Number(process.env.PLAYERS ?? 120);
@@ -138,7 +147,7 @@ async function main() {
         const sock = await connect();
         const slot: PlayerSlot = {
           sock,
-          nickname: `LT${String(i + 1).padStart(3, '0')}`,
+          nickname: botName('LT', i + 1),
           stateCount: 0,
           personalCount: 0,
           tEmit: 0,

@@ -6,6 +6,7 @@ import { useSocket } from '@/lib/socket';
 import type { AnswerIndex, PublicGameState } from '@/lib/types';
 import { useSfx } from '@/lib/use-sfx';
 import { useSocketListener } from '@/lib/use-socket-listener';
+import { ANSWER_ACK_TIMEOUT_MS, type AnswerAckResponse, classifyAnswerAck } from './answer-ack';
 import { type PersonalLike, PlayerView } from './player-views';
 
 type Personal = PersonalLike;
@@ -30,7 +31,9 @@ export default function QuizClient({ pin }: { pin: string }) {
     question: number;
     option: AnswerIndex;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // An answer error belongs to the question it was raised on. Tagging it
+  // keeps a late timeout from writing "tap again" under the next question.
+  const [error, setError] = useState<{ question: number; message: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [evicted, setEvicted] = useState<string | null>(null);
   const [muted, setMutedState] = useState<boolean>(() => sfx.isMuted());
@@ -52,6 +55,12 @@ export default function QuizClient({ pin }: { pin: string }) {
     lockPending && pendingAnswer
       ? { ...personal, hasAnswered: true, lastAnswer: pendingAnswer.option }
       : personal;
+  // Hide the error once the server confirms an answer for this question:
+  // "tap your answer again" next to LOCKED would read as stuck again.
+  const visibleError =
+    error && error.question === state?.questionIndex && !personal?.hasAnswered
+      ? error.message
+      : null;
 
   useEffect(() => {
     if (!state) return;
@@ -211,16 +220,23 @@ export default function QuizClient({ pin }: { pin: string }) {
     if (!socket || !pin || !state) return;
     if (state.phase !== 'question' || state.paused) return;
     if (personal?.hasAnswered || pendingAnswer?.question === state.questionIndex) return;
-    setPendingAnswer({ question: state.questionIndex, option: i });
+    const question = state.questionIndex;
+    setPendingAnswer({ question, option: i });
     setSubmitting(true);
     setError(null);
-    socket.emit('player:answer', pin, i, (res: { ok: boolean; error?: string }) => {
-      setSubmitting(false);
-      if (!res.ok) {
-        setPendingAnswer(null);
-        setError(res.error ?? 'Could not submit');
-      }
-    });
+    // Timeout-bound ack: without it a disconnect between tap and ack drops
+    // the callback, `submitting` never clears, and the tiles stay disabled
+    // for the rest of the game (see answer-ack.ts).
+    socket
+      .timeout(ANSWER_ACK_TIMEOUT_MS)
+      .emit('player:answer', pin, i, (err: Error | null, res?: AnswerAckResponse) => {
+        setSubmitting(false);
+        const outcome = classifyAnswerAck(err, res);
+        if (outcome.kind === 'accepted' || outcome.kind === 'already-answered') return;
+        // Only roll back this tap's own lock, never a later question's.
+        setPendingAnswer((p) => (p?.question === question ? null : p));
+        setError({ question, message: outcome.message });
+      });
   }
 
   if (!me) {
@@ -271,7 +287,7 @@ export default function QuizClient({ pin }: { pin: string }) {
       nickname={me.nickname}
       pin={pin}
       submitting={submitting}
-      error={error}
+      error={visibleError}
       toast={toast}
       muted={muted}
       onToggleMute={toggleMute}

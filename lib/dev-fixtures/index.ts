@@ -156,11 +156,11 @@ const lobby50 = makeState({
   question: null,
   players: makePlayers(50, { score: 0 }),
 });
-const lobby150 = makeState({
+const lobbyAtCap = makeState({
   phase: 'lobby',
   question: null,
-  players: makePlayers(150, { score: 0 }),
-  cap: { max: 150 },
+  players: makePlayers(300, { score: 0 }),
+  cap: { max: 300 },
 });
 
 const fourPlayers = makePlayers(4);
@@ -327,10 +327,10 @@ export const fixtures: Fixture[] = [
   },
   {
     id: 'lobby-cap',
-    label: 'Lobby — 150 players (cap)',
+    label: 'Lobby — 300 players (cap)',
     category: 'shared',
-    state: lobby150,
-    notes: 'Player cap reached (lib/constants.ts PLAYER_CAP=150).',
+    state: lobbyAtCap,
+    notes: 'Player cap reached (lib/constants.ts PLAYER_CAP=300).',
   },
 
   {
