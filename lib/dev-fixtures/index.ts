@@ -186,6 +186,35 @@ const questionImage = makeState({
   endsAt: 1_700_000_020_000,
 });
 
+// Inline SVG stills with real natural sizes, so the display's shape-based
+// layout can be checked without an uploaded file.
+function svgStill(width: number, height: number, label: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#2b5d8a"/><rect x="24" y="24" width="${width - 48}" height="${height - 48}" fill="none" stroke="#f1e9d8" stroke-width="8"/><text x="50%" y="50%" fill="#f1e9d8" font-family="monospace" font-size="${Math.round(Math.min(width, height) / 9)}" text-anchor="middle" dominant-baseline="middle">${label}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const questionImagePortrait = makeState({
+  phase: 'question',
+  question: makeQuestion({
+    text: 'Which landmark is shown in this photo?',
+    imageUrl: svgStill(900, 1200, 'PORTRAIT 3:4'),
+  }),
+  players: fourPlayers,
+  startedAt: 1_700_000_000_000,
+  endsAt: 1_700_000_020_000,
+});
+
+const questionImageLandscape = makeState({
+  phase: 'question',
+  question: makeQuestion({
+    text: "What's the meaning of this image?",
+    imageUrl: svgStill(1600, 900, 'LANDSCAPE 16:9'),
+  }),
+  players: fourPlayers,
+  startedAt: 1_700_000_000_000,
+  endsAt: 1_700_000_020_000,
+});
+
 const questionLongOpts = makeState({
   phase: 'question',
   question: longOptsQ,
@@ -345,6 +374,20 @@ export const fixtures: Fixture[] = [
     category: 'shared',
     state: questionImage,
     notes: 'Per-question still alongside stem (MID-278).',
+  },
+  {
+    id: 'question-image-portrait',
+    label: 'Question — portrait image',
+    category: 'display',
+    state: questionImagePortrait,
+    notes: 'Portrait or square still: image on the left, question on the right.',
+  },
+  {
+    id: 'question-image-landscape',
+    label: 'Question — landscape image',
+    category: 'display',
+    state: questionImageLandscape,
+    notes: 'Landscape still: question on top, image under it at full width.',
   },
   {
     id: 'question-long-options',
