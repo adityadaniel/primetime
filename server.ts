@@ -838,12 +838,22 @@ void app.prepare().then(() => {
       }
       const result = joinPlayer(pin, socket.id, nickname);
       if (!result.ok) {
+        const phase = getGame(pin)?.phase ?? 'none';
+        const holder = result.holder
+          ? ` holder=${result.holder.playerId} holderSocket=${result.holder.socketId ?? 'none'}`
+          : '';
+        console.warn(
+          `[player:join] rejected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(nickname)} socket=${socket.id} phase=${phase} error=${JSON.stringify(result.error)} code=${result.code ?? 'none'}${holder}`,
+        );
         cb({ ok: false, error: result.error, code: result.code });
         return;
       }
       socket.join(`pin:${pin}`);
       cb({ ok: true, playerId: result.player.id, reconnected: result.reconnected });
       if (result.reconnected) {
+        console.info(
+          `[player:join] reconnected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(result.player.nickname)} player=${result.player.id} socket=${socket.id} phase=${result.game.phase}`,
+        );
         io.to(`pin:${pin}`).emit('event:reconnected', {
           playerId: result.player.id,
           nickname: result.player.nickname,
@@ -2688,7 +2698,7 @@ void app.prepare().then(() => {
       qaBroadcastAfterReply(state, question);
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       const wcLink = wcSocketToPin.get(socket.id);
       if (wcLink) {
         wcSocketToPin.delete(socket.id);
@@ -2721,6 +2731,16 @@ void app.prepare().then(() => {
       const events = detachSocket(socket.id);
       const pins = new Set(events.map((e) => e.pin));
       for (const event of events) {
+        if (event.type === 'player') {
+          // Pair with "[player:join] rejected ... Nickname taken": a rejection
+          // before the old socket's disconnect (often reason="ping timeout")
+          // shows the client reconnected while the server still held the seat.
+          const g = getGame(event.pin);
+          const nick = event.playerId ? g?.players.get(event.playerId)?.nickname : undefined;
+          console.info(
+            `[player] disconnected at=${new Date().toISOString()} pin=${event.pin} nickname=${JSON.stringify(nick ?? '')} player=${event.playerId ?? 'none'} socket=${socket.id} phase=${g?.phase ?? 'none'} reason=${JSON.stringify(reason)}`,
+          );
+        }
         if (event.type === 'host') {
           const game = getGame(event.pin);
           if (!game) continue;

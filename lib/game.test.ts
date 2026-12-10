@@ -228,6 +228,26 @@ describe('joinPlayer lifecycle', () => {
     expect(r.code).toBeUndefined();
   });
 
+  it('nickname taken → reports the holding player and socket for server logs', () => {
+    const game = setupGame();
+    // Another player's socket sits in the map too, so the holder lookup has
+    // to skip non-matching entries.
+    mustJoin(game.pin, 's0', 'Bob');
+    const a = mustJoin(game.pin, 's1', 'Alice');
+    mustJoin(game.pin, 's3', 'Carol');
+    const r = joinPlayer(game.pin, 's2', 'alice');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.holder).toEqual({ playerId: a.player.id, socketId: 's1' });
+  });
+
+  it('non-nickname rejections carry no holder', () => {
+    const r = joinPlayer('000000', 's1', 'Alice');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.holder).toBeUndefined();
+  });
+
   it('disconnect → reconnect via new socket within grace → reconnected: true, same id', () => {
     const game = setupGame();
     const a = mustJoin(game.pin, 's1', 'Alice');
