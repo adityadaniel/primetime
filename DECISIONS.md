@@ -748,3 +748,61 @@ at 120 players). Anything that wants per-answer realtime updates mid-question
 (e.g. a live answer counter) must ride the coalesced tick, not per-answer
 broadcasts. `scripts/load-fanout.ts` is the measurement harness; the
 `PLAYER_CAP` constant in `lib/constants.ts` must be `>= PLAYERS`.
+
+## 2026-12-09 · Answer acks time out; room cap raised to 300
+
+**Status:** Accepted
+
+**Context:** A 300-participant quiz is planned. Load tests at 300 showed the
+#54 answer path holds (real browser tap→`LOCKED` 39–73ms on loopback), but a
+code review found `player:answer` was emitted with no ack timeout.
+socket.io-client drops a timeout-less ack on disconnect, so one Wi-Fi drop
+between tap and ack left `submitting` stuck true. Every answer tile then stayed
+disabled for the rest of the game, which is the "player screen stuck" symptom.
+Reproduced in Chromium by dropping the answer frame; Q2's tiles never
+re-enabled.
+
+**Decision:** The player emits answers with
+`socket.timeout(ANSWER_ACK_TIMEOUT_MS = 5000)`. On timeout or disconnect it
+unlocks the tap and shows "Connection hiccup — tap your answer again." The
+server tags a duplicate answer with `reason: 'already-answered'`, and the
+client keeps that as locked, because it means the earlier tap did land. The
+server also re-sends that player's `personal`, so the screen settles on the
+answer the server actually holds. Answer errors are tagged with their question
+and hidden once `hasAnswered` arrives. `PLAYER_CAP` rises from 150 to 300.
+
+**Implication:** A lost ack costs one retry instead of the rest of the game.
+The 300 cap does not fix the bandwidth risks found in the same review: full
+roster in every `state`, uncoalesced membership broadcasts, and Q&A join
+fanout. Those remain open follow-ups before a 300-player event.
+
+## 2026-12-10 · CI runners pinned to ubuntu-24.04; audit overrides for un-bumpable transitives
+
+**Context:** CI had been green on `main` since 2026-07-06, then every PR failed
+before running a single test. `ubuntu-latest` rolled to Ubuntu 26.04, which
+Playwright's `install --with-deps chromium` does not support, and
+`npm audit --omit=dev --audit-level=high` picked up 19 new high/critical
+advisories (Next.js, Auth.js, Socket.IO/Engine.IO, ws, zod, sharp, postcss,
+nanoid, source-map-js, and Prisma's config loader via `deepmerge-ts`/`effect`).
+
+**Decision:** Pin all four jobs to `runs-on: ubuntu-24.04` rather than
+tracking `ubuntu-latest`. Clear the audit with in-major bumps (next 15.5.29,
+next-auth 5.0.0-beta.32, @auth/prisma-adapter 2.11.3, socket.io +
+socket.io-client 4.8.4, zod 4.6.7) plus lockfile refreshes of transitives,
+and scoped `overrides` where the parent pins a vulnerable version exactly:
+- `@prisma/config` → `deepmerge-ts` 8.0.2, `effect` 3.22.6 (Prisma 6.19.3 pins
+  7.1.5 / 3.21.0; the only upstream fix is Prisma 7, a breaking upgrade). The
+  config loader only calls plain `deepmerge` on config objects, so the v8
+  Map-merging change does not apply.
+- `engine.io-client` → `ws` 8.23.2 (6.6.8 pins `ws ~8.21.0`).
+- `next` → `postcss` 8.5.34 (Next 15.5.29 pins 8.4.31).
+No audit allow-list was needed; the CI gate is unchanged.
+
+**Implication:** Drop each override when its parent ships a fixed range:
+`@prisma/config` entries on the Prisma 7 upgrade, `ws` when `engine.io-client`
+depends on `^8.23`, `postcss` on the Next 16 upgrade. A runner bump (e.g. to
+26.04) is a deliberate change that must come with a Playwright version that
+supports it. The Auth.js bump adds a build-time warning that jose's
+`CompressionStream` is not supported in the Edge runtime (middleware import
+trace); sign-in e2e passes and the code path is only used for compressed
+JWE, which Auth.js does not emit.

@@ -8,7 +8,16 @@
 
 import { chromium } from '@playwright/test';
 import { io } from 'socket.io-client';
+import { isClean } from '../lib/profanity';
 import type { Quiz } from '../lib/types';
+
+// Numbered bot names can trip the nickname filter's leetspeak matching
+// (e.g. "175" reads as letters), which matters once PLAYER_CAP reaches 300.
+// Fall back to a digit-free spelling for any name the filter rejects.
+function botName(prefix: string, n: number): string {
+  const name = `${prefix}${String(n).padStart(3, '0')}`;
+  return isClean(name) ? name : name.replace(/\d/g, (d) => 'bcdfgjkmqv'[Number(d)]);
+}
 
 const URL = process.env.LOAD_URL ?? 'http://localhost:4321';
 const BOTS = Number(process.env.BOTS ?? 119);
@@ -63,7 +72,7 @@ async function main() {
       Array.from({ length: Math.min(20, BOTS - start) }, async (_, j) => {
         const s = await connect();
         const res = await new Promise<{ ok: boolean; error?: string }>((r) =>
-          s.emit('player:join', pin, `BOT${String(start + j + 1).padStart(3, '0')}`, r),
+          s.emit('player:join', pin, botName('BOT', start + j + 1), r),
         );
         if (!res.ok) throw new Error(`bot join failed: ${res.error}`);
         return s;
