@@ -1,6 +1,13 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { matchUploadsPath, resolveUploadFilePath, uploadContentType } from './serve-upload';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  matchUploadsPath,
+  resolveUploadFilePath,
+  uploadContentType,
+  uploadFileResponse,
+} from './serve-upload';
 
 describe('matchUploadsPath', () => {
   it('returns the relative path for an uploads URL', () => {
@@ -72,5 +79,50 @@ describe('uploadContentType', () => {
   it('falls back to octet-stream for unknown extensions', () => {
     expect(uploadContentType('a.bin')).toBe('application/octet-stream');
     expect(uploadContentType('a')).toBe('application/octet-stream');
+  });
+});
+
+describe('uploadFileResponse', () => {
+  let base: string;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+  beforeAll(() => {
+    base = mkdtempSync(join(tmpdir(), 'serve-upload-'));
+    mkdirSync(join(base, 'quiz-images'));
+    writeFileSync(join(base, 'quiz-images', 'pic.jpg'), jpeg);
+  });
+
+  afterAll(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it('serves a file written after startup with an image content type', async () => {
+    const res = await uploadFileResponse(base, '/uploads/quiz-images/pic.jpg');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.headers.get('content-length')).toBe(String(jpeg.length));
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(jpeg);
+  });
+
+  it('returns headers without a body for HEAD', async () => {
+    const res = await uploadFileResponse(base, '/uploads/quiz-images/pic.jpg', 'HEAD');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.body).toBeNull();
+  });
+
+  it('returns 404 for a missing file or a directory', async () => {
+    expect((await uploadFileResponse(base, '/uploads/quiz-images/nope.jpg')).status).toBe(404);
+    expect((await uploadFileResponse(base, '/uploads/quiz-images')).status).toBe(404);
+  });
+
+  it('returns 403 for path traversal', async () => {
+    const res = await uploadFileResponse(base, '/uploads/%2E%2E/%2E%2E/etc/passwd');
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 404 for a non-uploads path', async () => {
+    expect((await uploadFileResponse(base, '/other/pic.jpg')).status).toBe(404);
   });
 });
