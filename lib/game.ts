@@ -295,7 +295,16 @@ export function joinPlayer(
   nickname: string,
 ):
   | { ok: true; game: GameSession; player: Player; reconnected: boolean }
-  | { ok: false; error: string; code?: JoinErrorCode } {
+  | {
+      ok: false;
+      error: string;
+      code?: JoinErrorCode;
+      /**
+       * Server-side diagnostics for "Nickname taken": the player that still
+       * holds the nickname and the socket bound to it. Not sent to clients.
+       */
+      holder?: { playerId: string; socketId?: string };
+    } {
   const game = games.get(pin);
   if (!game) return { ok: false, error: 'Game not found' };
   const trimmed = nickname.trim().slice(0, 20);
@@ -323,7 +332,15 @@ export function joinPlayer(
 
   if (existing) {
     if (existing.connected) {
-      return { ok: false, error: 'Nickname taken' };
+      let holderSocketId: string | undefined;
+      for (const [sock, pid] of game.socketToPlayer) {
+        if (pid === existing.id) holderSocketId = sock;
+      }
+      return {
+        ok: false,
+        error: 'Nickname taken',
+        holder: { playerId: existing.id, socketId: holderSocketId },
+      };
     }
     if (!isWithinReconnectGrace(existing)) {
       game.players.delete(existing.id);
