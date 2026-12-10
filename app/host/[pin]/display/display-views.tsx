@@ -2,10 +2,11 @@
 
 import Image from 'next/image';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, type SyntheticEvent, useCallback, useEffect, useState } from 'react';
 import { Chyron, Clock, FrameCounter, SmpteBars } from '@/components/Broadcast';
 import { Countdown } from '@/components/Countdown';
 import { CHANNELS, Checkmark, Shape } from '@/components/Shape';
+import { type ImageShape, imageShape } from '@/lib/image-orientation';
 import { publicUrl } from '@/lib/public-origin';
 import type { PublicGameState } from '@/lib/types';
 
@@ -145,8 +146,36 @@ export function LobbyDisplay({ state, pin }: { state: PublicGameState; pin: stri
   );
 }
 
+// Natural shape of each question still, kept per URL so the reveal and later
+// renders of the same question do not have to wait for the image again.
+const imageShapeCache = new Map<string, ImageShape>();
+
+/**
+ * Measure a question still when it loads. The quiz does not store image sizes,
+ * so the display learns the shape from the decoded image: until then it is
+ * unknown and the side-by-side layout is used.
+ */
+function useImageShape(src: string | undefined) {
+  const [measured, setMeasured] = useState<{ src: string; shape: ImageShape } | null>(null);
+  const shape =
+    (src ? imageShapeCache.get(src) : undefined) ??
+    (measured && measured.src === src ? measured.shape : undefined);
+  const onLoad = useCallback(
+    (e: SyntheticEvent<HTMLImageElement>) => {
+      if (!src) return;
+      const next = imageShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
+      if (!next) return;
+      imageShapeCache.set(src, next);
+      setMeasured({ src, shape: next });
+    },
+    [src],
+  );
+  return { shape, onLoad };
+}
+
 export function QuestionDisplay({ state }: { state: PublicGameState }) {
   const q = state.question;
+  const { shape, onLoad } = useImageShape(q?.imageUrl);
   if (!q) return null;
   const qNum = String(state.questionIndex + 1).padStart(2, '0');
   const total = String(state.totalQuestions).padStart(2, '0');
@@ -158,6 +187,36 @@ export function QuestionDisplay({ state }: { state: PublicGameState }) {
   const correct = state.reveal?.correct;
   const correctAnswer = correct !== undefined ? q.options[correct] : undefined;
   const correctAnswerLen = correctAnswer?.length ?? 0;
+
+  const isReveal = state.phase === 'reveal';
+  // 'stacked' = question on top, landscape still under it (question phase only).
+  const layout: 'reveal' | 'stacked' | 'side' = isReveal
+    ? 'reveal'
+    : q.imageUrl && shape?.orientation === 'landscape'
+      ? 'stacked'
+      : 'side';
+  const questionRowClass =
+    layout === 'reveal'
+      ? `flex items-center ${q.imageUrl ? 'gap-6' : 'gap-8'} shrink-0`
+      : layout === 'stacked'
+        ? 'flex flex-col-reverse gap-6 flex-1 min-h-0 overflow-hidden'
+        : `flex items-center ${q.imageUrl ? 'gap-6' : 'gap-8'} flex-1 min-h-0 overflow-hidden`;
+  // Outer frame sets the still's slot; the inner box is sized to the image's
+  // own aspect ratio once known, so the frame hugs the picture.
+  const stillFrame: { className: string; style?: CSSProperties } =
+    layout === 'reveal'
+      ? { className: 'shrink-0', style: { width: '18%' } }
+      : layout === 'stacked'
+        ? { className: 'flex-1 min-h-0 w-full' }
+        : shape
+          ? { className: 'h-full shrink-0', style: { maxWidth: '45%' } }
+          : { className: 'h-full shrink-0', style: { width: '36%' } };
+  const stillBoxStyle: CSSProperties =
+    layout === 'reveal'
+      ? { width: '100%', aspectRatio: '4 / 3' }
+      : shape
+        ? { height: '100%', maxWidth: '100%', aspectRatio: shape.ratio }
+        : { width: '100%', height: '100%' };
 
   return (
     <div className="flex flex-col gap-6 flex-1 min-h-0">
@@ -176,36 +235,38 @@ export function QuestionDisplay({ state }: { state: PublicGameState }) {
         <Countdown endsAt={state.endsAt} startedAt={state.startedAt} size={120} dark />
       </div>
 
-      <div
-        className={`flex items-center ${q.imageUrl ? 'gap-6' : 'gap-8'} ${
-          state.phase === 'reveal' ? 'shrink-0' : 'flex-1 min-h-0 overflow-hidden'
-        }`}
-      >
+      {/* Question with a still. A portrait (or square) still sits on the left
+          with the question on the right. A landscape still goes under the
+          question at full width. Until the still loads its shape is unknown,
+          so the side-by-side layout is used. The DOM order never changes
+          (still, then text): only classes switch, so the <Image> is not
+          remounted when the shape becomes known. */}
+      <div className={questionRowClass}>
         {q.imageUrl && (
-          <div
-            className="ink-border relative shrink-0 overflow-hidden"
-            style={{
-              background: 'var(--bone)',
-              ...(state.phase === 'reveal'
-                ? { width: '18%', aspectRatio: '4 / 3' }
-                : { height: '100%', width: '36%' }),
-            }}
-          >
-            <Image
-              src={q.imageUrl}
-              alt=""
-              fill
-              // Optimize raster stills to AVIF/WebP sized for the box; pass SVG
-              // through untouched (Next won't optimize SVG without opening it up
-              // to inline rendering). The box is ~18–36vw, so cap the request.
-              unoptimized={/\.svg(\?|$)/i.test(q.imageUrl)}
-              sizes="40vw"
-              className="object-contain"
-            />
+          <div className={stillFrame.className} style={stillFrame.style}>
+            <div
+              className="ink-border relative overflow-hidden"
+              style={{ background: 'var(--bone)', ...stillBoxStyle }}
+            >
+              <Image
+                src={q.imageUrl}
+                alt=""
+                fill
+                // Optimize raster stills to AVIF/WebP sized for the box; pass SVG
+                // through untouched (Next won't optimize SVG without opening it up
+                // to inline rendering).
+                unoptimized={/\.svg(\?|$)/i.test(q.imageUrl)}
+                sizes={layout === 'stacked' ? '90vw' : '40vw'}
+                className="object-contain"
+                onLoad={onLoad}
+              />
+            </div>
           </div>
         )}
         <p
-          className="font-editorial teleprompter flex-1 min-w-0"
+          className={`font-editorial teleprompter ${
+            layout === 'stacked' ? 'shrink-0 w-full' : 'flex-1 min-w-0'
+          }`}
           style={{
             fontSize:
               state.phase === 'reveal'
@@ -271,47 +332,28 @@ export function QuestionDisplay({ state }: { state: PublicGameState }) {
         </div>
       )}
 
-      <div
-        className={`grid grid-cols-2 lg:grid-cols-4 gap-4 mt-2 ${state.phase === 'reveal' ? 'flex-1 min-h-0' : 'shrink-0'}`}
-        style={state.phase === 'reveal' ? { gridAutoRows: '1fr' } : undefined}
-      >
-        {q.options.map((opt, i) => {
-          const ch = CHANNELS[i] ?? CHANNELS[0];
-          const pct = Math.round((dist[i] / totalAns) * 100);
-          const isReveal = state.phase === 'reveal';
-          const isCorrect = isReveal && correct === i;
-          const isWrong = isReveal && correct !== undefined && correct !== i;
-          return (
-            <div
-              key={i}
-              // In the question phase the tiles are decorative channel markers, so
-              // cap their height (rather than letting the square aspect ratio eat the
-              // column width) — this guarantees the question stem keeps readable
-              // vertical room and never gets clipped on tight displays. The cap is
-              // tighter below `lg`, where the grid wraps to two rows of tiles.
-              className={`relative ink-border overflow-hidden ${
-                isReveal
-                  ? ''
-                  : 'h-[min(24vh,280px)] lg:h-[min(32vh,340px)] w-auto justify-self-center'
-              }`}
-              style={{
-                background: isCorrect ? 'var(--ivy)' : ch.color,
-                opacity: isWrong ? 0.35 : 1,
-                ...(isReveal ? {} : { aspectRatio: '1.05 / 1' }),
-              }}
-            >
-              {!isReveal && (
-                <div className="absolute inset-0 grid place-items-center">
-                  <Shape
-                    kind={ch.key}
-                    fill="var(--bone)"
-                    stroke="var(--ink)"
-                    size={150}
-                    strokeWidth={3}
-                  />
-                </div>
-              )}
-              {isReveal && (
+      {/* Answer tiles appear only on reveal, with the option text and the vote
+          counts. During the question phase the wall shows just the cue, timer
+          and question: the options live on the players' phones. */}
+      {state.phase === 'reveal' && (
+        <div
+          className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-2 flex-1 min-h-0"
+          style={{ gridAutoRows: '1fr' }}
+        >
+          {q.options.map((opt, i) => {
+            const ch = CHANNELS[i] ?? CHANNELS[0];
+            const pct = Math.round((dist[i] / totalAns) * 100);
+            const isCorrect = correct === i;
+            const isWrong = correct !== undefined && correct !== i;
+            return (
+              <div
+                key={i}
+                className="relative ink-border overflow-hidden"
+                style={{
+                  background: isCorrect ? 'var(--ivy)' : ch.color,
+                  opacity: isWrong ? 0.35 : 1,
+                }}
+              >
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pb-10">
                   <Shape
                     kind={ch.key}
@@ -332,19 +374,17 @@ export function QuestionDisplay({ state }: { state: PublicGameState }) {
                     {opt}
                   </p>
                 </div>
-              )}
-              {isCorrect && (
-                <div className="absolute top-3 right-3">
-                  <Checkmark size={40} stroke="var(--bone)" strokeWidth={6} />
+                {isCorrect && (
+                  <div className="absolute top-3 right-3">
+                    <Checkmark size={40} stroke="var(--bone)" strokeWidth={6} />
+                  </div>
+                )}
+                <div
+                  className="absolute top-2 left-2 ticker text-[11px] tracking-widest"
+                  style={{ color: 'var(--bone)' }}
+                >
+                  CH.{String(i + 1).padStart(2, '0')}
                 </div>
-              )}
-              <div
-                className="absolute top-2 left-2 ticker text-[11px] tracking-widest"
-                style={{ color: 'var(--bone)' }}
-              >
-                CH.{String(i + 1).padStart(2, '0')}
-              </div>
-              {isReveal && (
                 <div
                   className="absolute bottom-0 left-0 right-0 px-3 py-2 flex items-end justify-between"
                   style={{ background: 'rgba(15,15,15,0.78)' }}
@@ -359,11 +399,11 @@ export function QuestionDisplay({ state }: { state: PublicGameState }) {
                     {pct}%
                   </span>
                 </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
