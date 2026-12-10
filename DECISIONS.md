@@ -748,3 +748,34 @@ at 120 players). Anything that wants per-answer realtime updates mid-question
 (e.g. a live answer counter) must ride the coalesced tick, not per-answer
 broadcasts. `scripts/load-fanout.ts` is the measurement harness; the
 `PLAYER_CAP` constant in `lib/constants.ts` must be `>= PLAYERS`.
+
+## 2026-12-10 · CI runners pinned to ubuntu-24.04; audit overrides for un-bumpable transitives
+
+**Context:** CI had been green on `main` since 2026-07-06, then every PR failed
+before running a single test. `ubuntu-latest` rolled to Ubuntu 26.04, which
+Playwright's `install --with-deps chromium` does not support, and
+`npm audit --omit=dev --audit-level=high` picked up 19 new high/critical
+advisories (Next.js, Auth.js, Socket.IO/Engine.IO, ws, zod, sharp, postcss,
+nanoid, source-map-js, and Prisma's config loader via `deepmerge-ts`/`effect`).
+
+**Decision:** Pin all four jobs to `runs-on: ubuntu-24.04` rather than
+tracking `ubuntu-latest`. Clear the audit with in-major bumps (next 15.5.29,
+next-auth 5.0.0-beta.32, @auth/prisma-adapter 2.11.3, socket.io +
+socket.io-client 4.8.4, zod 4.6.7) plus lockfile refreshes of transitives,
+and scoped `overrides` where the parent pins a vulnerable version exactly:
+- `@prisma/config` → `deepmerge-ts` 8.0.2, `effect` 3.22.6 (Prisma 6.19.3 pins
+  7.1.5 / 3.21.0; the only upstream fix is Prisma 7, a breaking upgrade). The
+  config loader only calls plain `deepmerge` on config objects, so the v8
+  Map-merging change does not apply.
+- `engine.io-client` → `ws` 8.23.2 (6.6.8 pins `ws ~8.21.0`).
+- `next` → `postcss` 8.5.34 (Next 15.5.29 pins 8.4.31).
+No audit allow-list was needed; the CI gate is unchanged.
+
+**Implication:** Drop each override when its parent ships a fixed range:
+`@prisma/config` entries on the Prisma 7 upgrade, `ws` when `engine.io-client`
+depends on `^8.23`, `postcss` on the Next 16 upgrade. A runner bump (e.g. to
+26.04) is a deliberate change that must come with a Playwright version that
+supports it. The Auth.js bump adds a build-time warning that jose's
+`CompressionStream` is not supported in the Edge runtime (middleware import
+trace); sign-in e2e passes and the code path is only used for compressed
+JWE, which Auth.js does not emit.
