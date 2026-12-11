@@ -258,6 +258,10 @@ export function isWithinReconnectGrace(player: Player): boolean {
 }
 
 export function reapStalePlayers(game: GameSession): string[] {
+  // Only reap stale players in the lobby where freeing capacity matters. Once a
+  // game is underway, no new players can join anyway, so retaining disconnected
+  // players lets phones wake up after >30s without losing scores or CSV rows.
+  if (game.phase !== 'lobby') return [];
   const dropped: string[] = [];
   const cutoff = Date.now() - RECONNECT_GRACE_MS;
   for (const [id, player] of game.players) {
@@ -280,7 +284,7 @@ export interface CapStatus {
 
 export function capStatus(game: GameSession): CapStatus {
   const current = Array.from(game.players.values()).filter(
-    (p) => p.connected || isWithinReconnectGrace(p),
+    (p) => p.connected || game.phase !== 'lobby' || isWithinReconnectGrace(p),
   ).length;
   return {
     max: game.playerCap,
@@ -342,7 +346,7 @@ export function joinPlayer(
         holder: { playerId: existing.id, socketId: holderSocketId },
       };
     }
-    if (!isWithinReconnectGrace(existing)) {
+    if (game.phase === 'lobby' && !isWithinReconnectGrace(existing)) {
       game.players.delete(existing.id);
     } else {
       existing.connected = true;
