@@ -43693,11 +43693,6 @@ exports[`fixture × surface snapshots > player · player-locked-correct 1`] = `
             05
           </span>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          Which planet is closest to the sun?
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -44671,11 +44666,6 @@ exports[`fixture × surface snapshots > player · question-double-points 1`] = `
             05
           </span>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          Which planet is closest to the sun?
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -44974,11 +44964,6 @@ exports[`fixture × surface snapshots > player · question-image 1`] = `
             </div>
           </div>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          Identify the broadcast still shown on the monitor.
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -45236,11 +45221,6 @@ exports[`fixture × surface snapshots > player · question-long-options 1`] = `
             05
           </span>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          Pick the most accurate description.
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -45498,11 +45478,6 @@ exports[`fixture × surface snapshots > player · question-long-stem 1`] = `
             05
           </span>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          In the early hours of an unremarkable Tuesday morning, when the broadcast tower above the studio was still humming with residual static from the overnight programming block, which historic event is generally credited with kicking off the modern era of live television quiz shows?
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -45801,11 +45776,6 @@ exports[`fixture × surface snapshots > player · question-short 1`] = `
             </div>
           </div>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          Best answer?
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >
@@ -46063,11 +46033,6 @@ exports[`fixture × surface snapshots > player · question-truefalse 1`] = `
             05
           </span>
         </div>
-        <p
-          class="font-editorial leading-tight mt-3 teleprompter"
-        >
-          The sun is a star.
-        </p>
         <div
           class="grid grid-cols-2 gap-3 mt-6"
         >

@@ -213,13 +213,6 @@ export function PlayerQuestion({
         <Countdown endsAt={state.endsAt} startedAt={state.startedAt} size={64} />
       </div>
 
-      <p
-        className="font-editorial leading-tight mt-3 teleprompter"
-        style={{ fontSize: 'clamp(22px, 5vw, 32px)' }}
-      >
-        {q.text}
-      </p>
-
       <div className="grid grid-cols-2 gap-3 mt-6">
         {q.options.map((opt, i) => {
           const ch = CHANNELS[i] ?? CHANNELS[0];
