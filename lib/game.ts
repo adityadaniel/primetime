@@ -306,6 +306,8 @@ export function joinPlayer(
       reconnected: boolean;
       /** Old socket ID unbound when the owner reclaimed a still-connected stale seat. */
       replacedSocketId?: string;
+      /** True when the same socket re-emitted player:join for its own seat (e.g. /join -> /play/[pin]). */
+      duplicate?: boolean;
     }
   | {
       ok: false;
@@ -331,10 +333,7 @@ export function joinPlayer(
   if (existingPlayerId) {
     const owned = game.players.get(existingPlayerId);
     if (owned && owned.nickname.toLowerCase() === lower) {
-      console.warn(
-        `[joinPlayer] duplicate emit from same socket (pin=${pin}, nickname=${trimmed})`,
-      );
-      return { ok: true, game, player: owned, reconnected: false };
+      return { ok: true, game, player: owned, reconnected: false, duplicate: true };
     }
   }
 
