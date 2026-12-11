@@ -265,7 +265,7 @@ describe('joinPlayer lifecycle', () => {
     expect(r.player.connected).toBe(true);
   });
 
-  it('after grace expires, same nickname produces a new player with new id and 0 score', () => {
+  it('after grace expires in lobby, same nickname produces a new player with new id and 0 score', () => {
     const game = setupGame();
     const a = mustJoin(game.pin, 's1', 'Alice');
     const origId = a.player.id;
@@ -279,6 +279,46 @@ describe('joinPlayer lifecycle', () => {
     expect(r.reconnected).toBe(false);
     expect(r.player.id).not.toBe(origId);
     expect(r.player.score).toBe(0);
+  });
+
+  it('mid-game disconnect past grace retains player, score, and CSV history on reconnect', () => {
+    const game = setupGame();
+    const a = mustJoin(game.pin, 's1', 'Alice');
+    mustJoin(game.pin, 's2', 'Bob');
+    const origId = a.player.id;
+    startGame(game);
+    submitAnswer(game, origId, 0);
+    const savedScore = a.player.score;
+    expect(savedScore).toBeGreaterThan(0);
+
+    detachSocket('s1');
+    // Exceed the 50ms test grace (and even a real 30s grace / 60s host pause).
+    vi.advanceTimersByTime(120_000);
+
+    expect(reapStalePlayers(game)).toEqual([]);
+    expect(game.players.has(origId)).toBe(true);
+    expect(capStatus(game).current).toBe(2);
+
+    const r = joinPlayer(game.pin, 's3', 'Alice');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.reconnected).toBe(true);
+    expect(r.player.id).toBe(origId);
+    expect(r.player.score).toBe(savedScore);
+    expect(r.player.streak).toBe(1);
+    expect(r.player.connected).toBe(true);
+    expect(exportResultsCsv(game)).toContain('Alice');
+    expect(exportAnswersCsv(game)).toContain('Alice');
+  });
+
+  it('mid-game join by a brand-new nickname is still rejected with Game already started', () => {
+    const game = setupGame();
+    mustJoin(game.pin, 's1', 'Alice');
+    startGame(game);
+    const r = joinPlayer(game.pin, 's2', 'Stranger');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toBe('Game already started');
   });
 
   it("rejects with code: 'full' when room is at the configured cap", () => {
