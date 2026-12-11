@@ -6,7 +6,14 @@ import { useSocket } from '@/lib/socket';
 import type { AnswerIndex, PublicGameState } from '@/lib/types';
 import { useSfx } from '@/lib/use-sfx';
 import { useSocketListener } from '@/lib/use-socket-listener';
-import { ANSWER_ACK_TIMEOUT_MS, type AnswerAckResponse, classifyAnswerAck } from './answer-ack';
+import {
+  ANSWER_ACK_TIMEOUT_MS,
+  ANSWER_LOST_MESSAGE,
+  ANSWER_OFFLINE_MESSAGE,
+  type AnswerAckResponse,
+  classifyAnswerAck,
+  isSubmittingForQuestion,
+} from './answer-ack';
 import { type PersonalLike, PlayerView } from './player-views';
 
 type Personal = PersonalLike;
@@ -22,7 +29,7 @@ export default function QuizClient({ pin }: { pin: string }) {
   const [state, setState] = useState<PublicGameState | null>(null);
   const [personal, setPersonal] = useState<Personal | null>(null);
   const [me, setMe] = useState<{ id: string; nickname: string } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingQuestion, setSubmittingQuestion] = useState<number | null>(null);
   // Optimistic answer lock: under load the server's personal confirmation can
   // lag well behind the tap, and a button that only locks on confirmation
   // reads as dead. The tap locks the UI instantly; a rejected ack rolls back.
@@ -43,6 +50,13 @@ export default function QuizClient({ pin }: { pin: string }) {
   const playerIdRef = useRef<string | null>(null);
   const lastTickSecRef = useRef(-1);
   const urgentArmedRef = useRef(false);
+  const pendingQuestionRef = useRef<number | null>(null);
+
+  const submitting = isSubmittingForQuestion(
+    submittingQuestion,
+    state?.phase,
+    state?.questionIndex,
+  );
 
   // The optimistic lock only stands in during the question phase of its own
   // question, until the server's hasAnswered arrives. Reveal and later phases
@@ -175,7 +189,22 @@ export default function QuizClient({ pin }: { pin: string }) {
   }, [pin]);
 
   const onState = (s: PublicGameState) => {
-    if (s.pin === pin) setState(s);
+    if (s.pin !== pin) return;
+    if (s.phase !== 'question' || pendingQuestionRef.current !== s.questionIndex) {
+      pendingQuestionRef.current = null;
+      setSubmittingQuestion((q) => (s.phase === 'question' && q === s.questionIndex ? q : null));
+    }
+    setState(s);
+  };
+  const onDisconnect = () => {
+    // Clear in-flight lock immediately on socket drop instead of keeping
+    // LOCKING… stuck until the 5s ack timeout expires.
+    setSubmittingQuestion(null);
+    setPendingAnswer(null);
+    if (pendingQuestionRef.current !== null) {
+      setError({ question: pendingQuestionRef.current, message: ANSWER_LOST_MESSAGE });
+      pendingQuestionRef.current = null;
+    }
   };
   const onPersonal = (p: Personal) => setPersonal(p);
   const onReconnected = (e: { nickname: string }) => {
@@ -218,6 +247,7 @@ export default function QuizClient({ pin }: { pin: string }) {
       state: onState,
       personal: onPersonal,
       'event:reconnected': onReconnected,
+      disconnect: onDisconnect,
     },
     rejoin,
     [socket, pin, me],
@@ -228,8 +258,16 @@ export default function QuizClient({ pin }: { pin: string }) {
     if (state.phase !== 'question' || state.paused) return;
     if (personal?.hasAnswered || pendingAnswer?.question === state.questionIndex) return;
     const question = state.questionIndex;
+    // Never buffer player:answer while offline: Socket.IO flushes its send
+    // buffer on reconnect before rejoin() rebinds socketToPlayer, causing
+    // the server to reject the answer with "Not in game".
+    if (!socket.connected) {
+      setError({ question, message: ANSWER_OFFLINE_MESSAGE });
+      return;
+    }
+    pendingQuestionRef.current = question;
     setPendingAnswer({ question, option: i });
-    setSubmitting(true);
+    setSubmittingQuestion(question);
     setError(null);
     // Timeout-bound ack: without it a disconnect between tap and ack drops
     // the callback, `submitting` never clears, and the tiles stay disabled
@@ -237,7 +275,10 @@ export default function QuizClient({ pin }: { pin: string }) {
     socket
       .timeout(ANSWER_ACK_TIMEOUT_MS)
       .emit('player:answer', pin, i, (err: Error | null, res?: AnswerAckResponse) => {
-        setSubmitting(false);
+        if (pendingQuestionRef.current === question) {
+          pendingQuestionRef.current = null;
+        }
+        setSubmittingQuestion((q) => (q === question ? null : q));
         const outcome = classifyAnswerAck(err, res);
         if (outcome.kind === 'accepted' || outcome.kind === 'already-answered') return;
         // Only roll back this tap's own lock, never a later question's.
