@@ -297,8 +297,16 @@ export function joinPlayer(
   pin: string,
   socketId: string,
   nickname: string,
+  playerId?: string,
 ):
-  | { ok: true; game: GameSession; player: Player; reconnected: boolean }
+  | {
+      ok: true;
+      game: GameSession;
+      player: Player;
+      reconnected: boolean;
+      /** Old socket ID unbound when the owner reclaimed a still-connected stale seat. */
+      replacedSocketId?: string;
+    }
   | {
       ok: false;
       error: string;
@@ -339,6 +347,25 @@ export function joinPlayer(
       let holderSocketId: string | undefined;
       for (const [sock, pid] of game.socketToPlayer) {
         if (pid === existing.id) holderSocketId = sock;
+      }
+      // Half-open socket recovery: if the returning client presents the same
+      // playerId that owns this seat, take over from the stale socket before
+      // Socket.IO's ping timeout fires (otherwise mobile Wi-Fi/cellular
+      // handoffs get falsely evicted with "Nickname taken").
+      if (playerId && playerId === existing.id) {
+        for (const [sock, pid] of game.socketToPlayer) {
+          if (pid === existing.id) game.socketToPlayer.delete(sock);
+        }
+        existing.connected = true;
+        existing.disconnectedAt = undefined;
+        game.socketToPlayer.set(socketId, existing.id);
+        return {
+          ok: true,
+          game,
+          player: existing,
+          reconnected: true,
+          replacedSocketId: holderSocketId,
+        };
       }
       return {
         ok: false,

@@ -40,6 +40,7 @@ export default function QuizClient({ pin }: { pin: string }) {
 
   const prevPhaseRef = useRef<string>('');
   const prevAnsweredRef = useRef(false);
+  const playerIdRef = useRef<string | null>(null);
   const lastTickSecRef = useRef(-1);
   const urgentArmedRef = useRef(false);
 
@@ -167,7 +168,10 @@ export default function QuizClient({ pin }: { pin: string }) {
     if (!pin) return;
     const id = sessionStorage.getItem(`bc:player:${pin}`);
     const nick = sessionStorage.getItem(`bc:nick:${pin}`);
-    if (id && nick) setMe({ id, nickname: nick });
+    if (id && nick) {
+      playerIdRef.current = id;
+      setMe({ id, nickname: nick });
+    }
   }, [pin]);
 
   const onState = (s: PublicGameState) => {
@@ -186,6 +190,7 @@ export default function QuizClient({ pin }: { pin: string }) {
       'player:join',
       pin,
       me.nickname,
+      playerIdRef.current ?? me.id,
       (res: {
         ok: boolean;
         error?: string;
@@ -197,7 +202,9 @@ export default function QuizClient({ pin }: { pin: string }) {
           setEvicted(res.error ?? "You're no longer in this game.");
           return;
         }
+        setEvicted(null);
         if (res.playerId) {
+          playerIdRef.current = res.playerId;
           sessionStorage.setItem(`bc:player:${pin}`, res.playerId);
         }
       },

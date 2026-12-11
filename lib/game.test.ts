@@ -248,6 +248,40 @@ describe('joinPlayer lifecycle', () => {
     expect(r.holder).toBeUndefined();
   });
 
+  it('reclaims a still-connected stale seat when the matching playerId reconnects on a new socket', () => {
+    const game = setupGame();
+    const a = mustJoin(game.pin, 's1', 'Alice');
+    a.player.score = 850;
+    startGame(game);
+
+    // Server has not yet received disconnect for half-open socket s1.
+    const r = joinPlayer(game.pin, 's2', 'Alice', a.player.id);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.reconnected).toBe(true);
+    expect(r.player.id).toBe(a.player.id);
+    expect(r.player.score).toBe(850);
+    expect(r.player.connected).toBe(true);
+    expect(r.replacedSocketId).toBe('s1');
+    expect(game.socketToPlayer.get('s1')).toBeUndefined();
+    expect(game.socketToPlayer.get('s2')).toBe(a.player.id);
+
+    // When the stale socket s1 later times out, detaching it must NOT mark Alice offline.
+    detachSocket('s1');
+    expect(a.player.connected).toBe(true);
+    expect(game.socketToPlayer.get('s2')).toBe(a.player.id);
+  });
+
+  it('still rejects a different socket with a mismatched playerId while seat is connected', () => {
+    const game = setupGame();
+    const a = mustJoin(game.pin, 's1', 'Alice');
+    const r = joinPlayer(game.pin, 's2', 'Alice', 'p_impostor');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toBe('Nickname taken');
+    expect(r.holder).toEqual({ playerId: a.player.id, socketId: 's1' });
+  });
+
   it('disconnect → reconnect via new socket within grace → reconnected: true, same id', () => {
     const game = setupGame();
     const a = mustJoin(game.pin, 's1', 'Alice');
