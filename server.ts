@@ -736,6 +736,18 @@ void app.prepare().then(() => {
     pendingBroadcasts.set(pin, t);
   }
 
+  function emitTargetedPlayerSnapshot(sock: Socket, pin: string, playerId: string) {
+    const game = getGame(pin);
+    if (!game) return;
+    // Keep personal-before-state ordering for the joining/reconnecting socket.
+    const personal = personalState(game, playerId);
+    if (personal) {
+      sock.emit('personal', personal);
+      recordTargetedPersonal();
+    }
+    sock.emit('state', publicState(game));
+  }
+
   io.on('connection', (socket: Socket) => {
     socket.on('host:create', (quiz: unknown, tierOrAck: unknown, maybeAck?: unknown) => {
       const ack =
@@ -867,6 +879,9 @@ void app.prepare().then(() => {
         }
         socket.join(`pin:${pin}`);
         cb({ ok: true, playerId: result.player.id, reconnected: result.reconnected });
+        // Deliver fresh personal + public state to the joining/reconnecting player
+        // immediately so their UI never waits for the coalesced room broadcast.
+        emitTargetedPlayerSnapshot(socket, pin, result.player.id);
         if (result.reconnected) {
           const replaced = result.replacedSocketId
             ? ` replacedSocket=${result.replacedSocketId}`
@@ -874,12 +889,20 @@ void app.prepare().then(() => {
           console.info(
             `[player:join] reconnected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(result.player.nickname)} player=${result.player.id} socket=${socket.id} phase=${result.game.phase}${replaced}`,
           );
-          io.to(`pin:${pin}`).emit('event:reconnected', {
+          const reconnectedPayload = {
             playerId: result.player.id,
             nickname: result.player.nickname,
-          });
+          };
+          socket.emit('event:reconnected', reconnectedPayload);
+          if (result.game.hostSocketId && result.game.hostSocketId !== socket.id) {
+            io.to(result.game.hostSocketId).emit('event:reconnected', reconnectedPayload);
+          }
         }
-        broadcast(pin, 'membership');
+        // Same-socket duplicate join (e.g. /join -> /play/[pin] mount) does not
+        // change room membership; skip fanning out to the rest of the room.
+        if (!result.duplicate) {
+          scheduleBroadcast(pin, 'membership');
+        }
       },
     );
 
@@ -2751,6 +2774,7 @@ void app.prepare().then(() => {
 
       const events = detachSocket(socket.id);
       const pins = new Set(events.map((e) => e.pin));
+      const immediatePins = new Set<string>();
       for (const event of events) {
         if (event.type === 'player') {
           // Pair with "[player:join] rejected ... Nickname taken": a rejection
@@ -2768,6 +2792,7 @@ void app.prepare().then(() => {
           if (game.phase === 'final') continue;
           const ok = pauseForHostDisconnect(game);
           if (!ok) continue;
+          immediatePins.add(event.pin);
           if (lockTimers.has(event.pin)) {
             clearTimeout(lockTimers.get(event.pin)!);
             lockTimers.delete(event.pin);
@@ -2783,7 +2808,15 @@ void app.prepare().then(() => {
           hostGraceTimers.set(event.pin, t);
         }
       }
-      for (const pin of pins) broadcast(pin, 'membership');
+      for (const pin of pins) {
+        if (immediatePins.has(pin)) {
+          broadcast(pin, 'phase');
+        } else {
+          // Coalesce player/display disconnects so a venue Wi-Fi blip does not
+          // trigger O(N^2) synchronous room broadcasts and a ping-timeout storm.
+          scheduleBroadcast(pin, 'membership');
+        }
+      }
     });
   });
 

@@ -207,13 +207,15 @@ describe('joinPlayer lifecycle', () => {
     expect(r.player.nickname).toBe('Alice');
   });
 
-  it('idempotent: same socket re-emits same nickname → same playerId, no duplicate', () => {
+  it('idempotent: same socket re-emits same nickname → same playerId, flagged duplicate', () => {
     const game = setupGame();
     const r1 = joinPlayer(game.pin, 's1', 'Alice');
     const r2 = joinPlayer(game.pin, 's1', 'Alice');
     if (!r1.ok || !r2.ok) throw new Error('expected both joins to succeed');
     expect(r1.player.id).toBe(r2.player.id);
+    expect(r1.duplicate).toBeUndefined();
     expect(r2.reconnected).toBe(false);
+    expect(r2.duplicate).toBe(true);
     expect(game.players.size).toBe(1);
   });
 
