@@ -815,52 +815,73 @@ void app.prepare().then(() => {
       broadcast(pin, 'membership');
     });
 
-    socket.on('player:join', (pin: unknown, nickname: unknown, ack: unknown) => {
-      if (typeof ack !== 'function') {
-        console.warn('[player:join] missing ack — ignoring');
-        return;
-      }
-      const cb = ack as (res: {
-        ok: boolean;
-        error?: string;
-        code?: string;
-        reason?: string;
-        playerId?: string;
-        reconnected?: boolean;
-      }) => void;
-      if (!isPin(pin)) {
-        cb({ ok: false, reason: 'invalid-pin', error: 'Invalid pin' });
-        return;
-      }
-      if (!isNickname(nickname)) {
-        cb({ ok: false, reason: 'invalid-nickname', error: 'Invalid nickname' });
-        return;
-      }
-      const result = joinPlayer(pin, socket.id, nickname);
-      if (!result.ok) {
-        const phase = getGame(pin)?.phase ?? 'none';
-        const holder = result.holder
-          ? ` holder=${result.holder.playerId} holderSocket=${result.holder.socketId ?? 'none'}`
-          : '';
-        console.warn(
-          `[player:join] rejected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(nickname)} socket=${socket.id} phase=${phase} error=${JSON.stringify(result.error)} code=${result.code ?? 'none'}${holder}`,
-        );
-        cb({ ok: false, error: result.error, code: result.code });
-        return;
-      }
-      socket.join(`pin:${pin}`);
-      cb({ ok: true, playerId: result.player.id, reconnected: result.reconnected });
-      if (result.reconnected) {
-        console.info(
-          `[player:join] reconnected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(result.player.nickname)} player=${result.player.id} socket=${socket.id} phase=${result.game.phase}`,
-        );
-        io.to(`pin:${pin}`).emit('event:reconnected', {
-          playerId: result.player.id,
-          nickname: result.player.nickname,
-        });
-      }
-      broadcast(pin, 'membership');
-    });
+    socket.on(
+      'player:join',
+      (pin: unknown, nickname: unknown, playerIdOrAck: unknown, maybeAck?: unknown) => {
+        const ack =
+          typeof playerIdOrAck === 'function'
+            ? playerIdOrAck
+            : typeof maybeAck === 'function'
+              ? maybeAck
+              : undefined;
+        if (typeof ack !== 'function') {
+          console.warn('[player:join] missing ack — ignoring');
+          return;
+        }
+        const providedPlayerId =
+          typeof playerIdOrAck === 'string' && playerIdOrAck.length > 0 ? playerIdOrAck : undefined;
+        const cb = ack as (res: {
+          ok: boolean;
+          error?: string;
+          code?: string;
+          reason?: string;
+          playerId?: string;
+          reconnected?: boolean;
+        }) => void;
+        if (!isPin(pin)) {
+          cb({ ok: false, reason: 'invalid-pin', error: 'Invalid pin' });
+          return;
+        }
+        if (!isNickname(nickname)) {
+          cb({ ok: false, reason: 'invalid-nickname', error: 'Invalid nickname' });
+          return;
+        }
+        const result = joinPlayer(pin, socket.id, nickname, providedPlayerId);
+        if (!result.ok) {
+          const phase = getGame(pin)?.phase ?? 'none';
+          const holder = result.holder
+            ? ` holder=${result.holder.playerId} holderSocket=${result.holder.socketId ?? 'none'}`
+            : '';
+          console.warn(
+            `[player:join] rejected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(nickname)} socket=${socket.id} phase=${phase} error=${JSON.stringify(result.error)} code=${result.code ?? 'none'}${holder}`,
+          );
+          cb({ ok: false, error: result.error, code: result.code });
+          return;
+        }
+        if (result.replacedSocketId && result.replacedSocketId !== socket.id) {
+          const stale = io.sockets.sockets.get(result.replacedSocketId);
+          if (stale) {
+            stale.leave(`pin:${pin}`);
+            stale.disconnect(true);
+          }
+        }
+        socket.join(`pin:${pin}`);
+        cb({ ok: true, playerId: result.player.id, reconnected: result.reconnected });
+        if (result.reconnected) {
+          const replaced = result.replacedSocketId
+            ? ` replacedSocket=${result.replacedSocketId}`
+            : '';
+          console.info(
+            `[player:join] reconnected at=${new Date().toISOString()} pin=${pin} nickname=${JSON.stringify(result.player.nickname)} player=${result.player.id} socket=${socket.id} phase=${result.game.phase}${replaced}`,
+          );
+          io.to(`pin:${pin}`).emit('event:reconnected', {
+            playerId: result.player.id,
+            nickname: result.player.nickname,
+          });
+        }
+        broadcast(pin, 'membership');
+      },
+    );
 
     socket.on('player:answer', (pin: unknown, optionIndex: unknown, ack: unknown) => {
       const handlerStart = nowMs();
