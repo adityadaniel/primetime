@@ -11,6 +11,25 @@ export const ANSWER_ACK_TIMEOUT_MS = 5000;
 
 export const ANSWER_LOST_MESSAGE = 'Connection hiccup — tap your answer again.';
 
+export const ANSWER_OFFLINE_MESSAGE = 'Reconnecting — tap your answer once back on air.';
+
+/**
+ * Submitting state is scoped to the question that initiated it so a pending
+ * ack from an earlier question can never disable tiles on the next question.
+ */
+export function isSubmittingForQuestion(
+  submittingQuestion: number | null,
+  phase: string | undefined,
+  questionIndex: number | undefined,
+): boolean {
+  return (
+    phase === 'question' &&
+    submittingQuestion !== null &&
+    questionIndex !== undefined &&
+    submittingQuestion === questionIndex
+  );
+}
+
 export interface AnswerAckResponse {
   ok: boolean;
   error?: string;
