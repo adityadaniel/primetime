@@ -518,8 +518,10 @@ export function submitAnswer(
     }).catch((err) => console.error('[session-repo]', err));
   }
 
+  const answeredIds = new Set(records.map((r) => r.playerId));
+  const connectedPlayers = Array.from(game.players.values()).filter((p) => p.connected);
   const allAnswered =
-    records.length >= Array.from(game.players.values()).filter((p) => p.connected).length;
+    connectedPlayers.length > 0 && connectedPlayers.every((p) => answeredIds.has(p.id));
   if (allAnswered) {
     lockQuestion(game);
   }

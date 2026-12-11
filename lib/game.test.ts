@@ -791,6 +791,28 @@ describe('misc surfaces (coverage)', () => {
     expect(game.phase).toBe('reveal');
   });
 
+  it('does NOT auto-lock early when an already-answered player disconnects while another connected player has not answered', () => {
+    const game = setupGame();
+    const a = mustJoin(game.pin, 's1', 'Alice');
+    const b = mustJoin(game.pin, 's2', 'Bob');
+    const c = mustJoin(game.pin, 's3', 'Carol');
+    startGame(game);
+
+    // Alice answers then disconnects.
+    submitAnswer(game, a.player.id, 0);
+    expect(game.phase).toBe('question');
+    detachSocket('s1');
+
+    // Bob answers: records.length (2) === connected count (2), but Carol is
+    // still connected and has not answered yet — must stay in 'question'.
+    submitAnswer(game, b.player.id, 1);
+    expect(game.phase).toBe('question');
+
+    // Once Carol answers, every connected player has answered → auto-lock.
+    submitAnswer(game, c.player.id, 0);
+    expect(game.phase).toBe('reveal');
+  });
+
   it('publicState exposes pin, phase, players, podium, cap', () => {
     const game = setupGame();
     mustJoin(game.pin, 's1', 'Alice');
